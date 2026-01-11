@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ein netter Kerl - Interaktives Dashboard</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 850: '#1e293b' }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* FONT CHANGE: Gill Sans Stack */
+        body { 
+            font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif; 
+            background-color: #f8fafc;
+            overflow: hidden; 
+            letter-spacing: 0.015em;
+        }
+        
+        .font-serif {
+            font-family: 'Playfair Display', serif;
+        }
+        
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-enter { animation: fadeIn 0.8s ease-out forwards; }
+        
+        @keyframes popIn { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .animate-pop { animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* Custom Grid für Tafelbild - Optimiert für Übersichtlichkeit */
+        .board-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr; /* Mitte automatisch so breit wie nötig */
+            grid-template-rows: auto 1fr 1fr;
+            gap: 2rem;
+            height: 100%;
+            align-items: center;
+        }
+        
+        /* Dotted vertical line */
+        .timeline-line {
+            height: 100%;
+            width: 2px;
+            background-image: linear-gradient(to bottom, #cbd5e1 50%, rgba(255,255,255,0) 0%);
+            background-position: right;
+            background-size: 2px 20px;
+            background-repeat: repeat-y;
+        }
+        
+        /* Blur Reveal Effect */
+        .blur-reveal {
+            filter: blur(8px);
+            opacity: 0.7;
+            transition: all 0.8s ease;
+            user-select: none;
+            cursor: pointer;
+        }
+        .blur-reveal:hover {
+            opacity: 0.9;
+        }
+        .blur-reveal.revealed {
+            filter: blur(0);
+            opacity: 1;
+            cursor: default;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 h-screen w-screen selection:bg-indigo-100 selection:text-indigo-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- ICONS ---
+        // Basic Icon Component wrapper
+        const Icon = ({ path, className, size = 24 }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {path}
+            </svg>
+        );
+
+        // Icon Definitions - Using Fragments (<>...</>) for multiple paths
+        const Icons = {
+            ChevronRight: (p) => <Icon {...p} path={<polyline points="9 18 15 12 9 6" />} />,
+            ChevronLeft: (p) => <Icon {...p} path={<polyline points="15 18 9 12 15 6" />} />,
+            Clock: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>} />,
+            Play: (p) => <Icon {...p} path={<polygon points="5 3 19 12 5 21 5 3"/>} />,
+            Pause: (p) => <Icon {...p} path={<><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></>} />,
+            RotateCcw: (p) => <Icon {...p} path={<><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></>} />,
+            Quote: (p) => <Icon {...p} path={<><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/></>} />,
+            Users: (p) => <Icon {...p} path={<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>} />,
+            Eye: (p) => <Icon {...p} path={<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></>} />,
+            Heart: (p) => <Icon {...p} path={<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>} />,
+            Message: (p) => <Icon {...p} path={<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>} />,
+            BookOpen: (p) => <Icon {...p} path={<><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></>} />,
+            Lightning: (p) => <Icon {...p} path={<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>} />,
+            Pencil: (p) => <Icon {...p} path={<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>} />,
+            Check: (p) => <Icon {...p} path={<polyline points="20 6 9 17 4 12" />} />,
+            Star: (p) => <Icon {...p} path={<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />} />,
+            Scale: (p) => <Icon {...p} path={<><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></>} />,
+            Mask: (p) => <Icon {...p} path={<path d="M2 12a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V7h-5a8 8 0 0 0-5 2 8 8 0 0 0-5-2H2Z"/>} />
+        };
+
+        // --- COMPONENTS ---
+
+        const ProgressBar = ({ current, total, title }) => {
+            const progress = ((current + 1) / total) * 100;
+            return (
+                <div className="absolute top-0 left-0 w-full z-20">
+                    <div className="flex justify-between items-center px-8 py-4 bg-white/80 backdrop-blur-sm border-b border-slate-200">
+                        <div className="flex items-center gap-3">
+                             <div className="bg-indigo-600 text-white w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm">
+                                {current + 1}
+                             </div>
+                             <span className="font-semibold text-slate-700 tracking-tight">{title}</span>
+                        </div>
+                    </div>
+                    <div className="h-1 w-full bg-slate-100">
+                        <div 
+                            className="h-full bg-indigo-600 transition-all duration-700 ease-in-out" 
+                            style={{ width: `${progress}%` }}
+                        />
+                    </div>
+                </div>
+            );
+        };
+
+        const Timer = ({ duration }) => {
+            const [timeLeft, setTimeLeft] = useState(duration);
+            const [isActive, setIsActive] = useState(false);
+
+            useEffect(() => {
+                let interval = null;
+                if (isActive && timeLeft > 0) {
+                    interval = setInterval(() => setTimeLeft(t => t - 1), 1000);
+                } else if (timeLeft === 0) {
+                    setIsActive(false);
+                }
+                return () => clearInterval(interval);
+            }, [isActive, timeLeft]);
+
+            // Reset logic when duration prop changes
+            useEffect(() => {
+                setTimeLeft(duration);
+                setIsActive(false);
+            }, [duration]);
+
+            const progress = (timeLeft / duration) * 100;
+            const formatTime = (s) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+            const isCritical = timeLeft < 60 && timeLeft > 0;
+
+            return (
+                <div className="w-full max-w-md mx-auto mb-6">
+                    <div className={`bg-white rounded-2xl shadow-lg border p-1 transition-colors duration-500 ${isCritical ? 'border-red-200 shadow-red-100' : 'border-slate-100'}`}>
+                        <div className="flex items-center justify-between px-6 py-3">
+                            <div className="flex items-center gap-4">
+                                <div className={`p-2 rounded-full transition-colors ${isActive ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'}`}>
+                                    <Icons.Clock size={20} className={isActive ? "animate-pulse" : ""} />
+                                </div>
+                                <span className={`text-3xl font-mono font-bold tabular-nums ${isCritical ? 'text-red-500' : 'text-slate-700'}`}>
+                                    {formatTime(timeLeft)}
+                                </span>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={() => setIsActive(!isActive)} className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors">
+                                    {isActive ? <Icons.Pause size={20}/> : <Icons.Play size={20}/>}
+                                </button>
+                                <button onClick={() => {setIsActive(false); setTimeLeft(duration);}} className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition-colors">
+                                    <Icons.RotateCcw size={20}/>
+                                </button>
+                            </div>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-50 rounded-b-xl overflow-hidden mt-1">
+                            <div 
+                                className={`h-full transition-all duration-1000 linear ${isCritical ? 'bg-red-500' : 'bg-emerald-500'}`} 
+                                style={{ width: `${progress}%` }}
+                            />
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- CONTENT DATA ---
+        const phases = [
+            {
+                id: 0,
+                title: "Gedankenexperiment",
+                subtitle: "Subjektive Aktivierung",
+                type: "scenario",
+                content: {
+                    main: "Stell dir vor, du bist frisch verliebt.",
+                    sub: "Du verkündest deiner Familie beim Essen:",
+                    highlight: "»Ich habe mich verlobt!«",
+                    question: "Welche Reaktionen erwartest du?"
+                }
+            },
+            {
+                id: 1,
+                title: "Realitäts-Check",
+                subtitle: "Konfrontation",
+                type: "quote-confrontation",
+                content: {
+                    text: "»Ich auch, wirklich, ich find ihn auch nett... Könnt ihn immer ansehn und mich ekeln.«"
+                }
+            },
+            {
+                id: 2,
+                title: "Leseauftrag",
+                subtitle: "Einzelarbeit",
+                type: "reading",
+                timer: 420, 
+                focus: {
+                    title: "Erste Orientierung",
+                    task: "1. Lies den Text still.\n2. Finde und markiere die Stelle, an der die Situation kippt (Wendepunkt Z. 59).\n3. Achte auf die Stimmung am Tisch: Wie wirkt die Familie am Anfang auf dich?",
+                    hints: ["Nutze Marker!", "Achte auf den Bruch."]
+                }
+            },
+            {
+                id: 3,
+                title: "Analyse",
+                subtitle: "Partnerarbeit",
+                type: "pair-work",
+                timer: 900,
+                common: "Einigt euch: Wer übernimmt welchen Fokus?", 
+                tasks: [
+                    {
+                        role: "Option A (Sprache)",
+                        icon: "Message",
+                        color: "indigo",
+                        focus: "Der 'nette' Kerl",
+                        detail: "Wie nennt die Familie ihn? Untersuche den Unterschied zwischen Anfang und Ende."
+                    },
+                    {
+                        role: "Option B (Verhalten)",
+                        icon: "Users",
+                        color: "emerald",
+                        focus: "Das Verhalten",
+                        detail: "Was macht die Familie? Untersuche das Verhalten (Lachen/Essen) am Anfang und am Ende."
+                    }
+                ],
+                steps: [
+                    "Markiert relevante Stellen im Text.",
+                    "Notiert Ergebnisse (Stichpunkte + Zitate) im Heft.",
+                    "Stellt euch eure Ergebnisse gegenseitig vor."
+                ]
+            },
+            {
+                id: 4,
+                title: "Sicherung",
+                subtitle: "Tafelbild",
+                type: "board",
+                steps: [
+                    { label: "WENDEPUNKT", content: "⚡ Z. 59: »Ich habe mich verlobt.«", pos: "center", type: "flash" },
+                    { label: "VERHALTEN", content: "Lautes Lachen (Z. 19)\nSchnauben (Z. 22)\n»Verquollenes Gesicht«", pos: "left-top", note: "Unhöflichkeit / Maßlosigkeit" },
+                    { label: "SPRACHE", content: "Offene Aggression\n»Molch / Schlamm« (Z. 11)\n»Fette Qualle« (Z. 55)", pos: "left-bottom", note: "Abwertung" },
+                    { label: "VERHALTEN", content: "Bewegungslosigkeit (Z. 60)\nGesittet & Ernst (Z. 65)\n»Gezähmte Lippen« (Z. 77)", pos: "right-top", note: "Scham / Anpassung" },
+                    { label: "SPRACHE", content: "Heuchelei / Floskeln\n»Netter Kerl« (Z. 70)\n»Menschlich angenehm« (Z. 73)", pos: "right-bottom", note: "Soziale Maske" }
+                ]
+            },
+            {
+                id: 5,
+                title: "Fazit & Bewertung",
+                subtitle: "Transfer",
+                type: "transfer",
+                mainTitle: "Was passiert hier?",
+                quote: {
+                    text: "»Rita lachte versuchsweise und dann konnte sie es mit großer Anstrengung lauter als die anderen, und sie rief: Stellt euch das doch bloß mal vor; mit ihm verlobt! Ist das nicht zum Lachen!«",
+                    sub: "(Z. 60-64)"
+                },
+                finalQuestion: "Könnt ihr Ritas Verhalten verstehen? Hättet ihr an ihrer Stelle auch gelacht oder hättet ihr anders reagiert?"
+            },
+            {
+                id: 6,
+                title: "Abschluss",
+                subtitle: "Ende",
+                type: "outro",
+                text: "Vielen Dank für eure Mitarbeit!"
+            }
+        ];
+
+        // --- MAIN APP ---
+        const App = () => {
+            const [phaseIdx, setPhaseIdx] = useState(0);
+            const [boardStep, setBoardStep] = useState(0);
+            const [showTransfer, setShowTransfer] = useState(false);
+
+            const current = phases[phaseIdx];
+
+            useEffect(() => {
+                setBoardStep(0);
+                setShowTransfer(false);
+            }, [phaseIdx]);
+
+            const next = () => phaseIdx < phases.length - 1 && setPhaseIdx(p => p + 1);
+            const prev = () => phaseIdx > 0 && setPhaseIdx(p => p - 1);
+            
+            // Keyboard navigation
+            useEffect(() => {
+                const handleKey = (e) => {
+                    if (e.key === 'ArrowRight') next();
+                    if (e.key === 'ArrowLeft') prev();
+                };
+                window.addEventListener('keydown', handleKey);
+                return () => window.removeEventListener('keydown', handleKey);
+            }, [phaseIdx]);
+
+            return (
+                <div className="flex flex-col h-screen relative bg-slate-50 overflow-hidden">
+                    
+                    {/* Top Progress Bar */}
+                    <ProgressBar current={phaseIdx} total={phases.length} title={current.title} />
+
+                    {/* Main Stage */}
+                    <main className="flex-1 flex flex-col justify-center items-center relative z-10 p-6 pt-24 pb-20">
+                        <div key={phaseIdx} className="w-full max-w-7xl mx-auto animate-enter h-full flex items-center justify-center">
+
+                            {/* SCENARIO (Gedankenexperiment) */}
+                            {current.type === 'scenario' && (
+                                <div className="text-center space-y-12">
+                                    <div className="space-y-4">
+                                        <p className="text-3xl text-slate-500 font-light">{current.content.main}</p>
+                                        <p className="text-3xl text-slate-500 font-light">{current.content.sub}</p>
+                                    </div>
+                                    <div className="py-10 relative">
+                                        <div className="absolute inset-0 bg-indigo-200 blur-[80px] opacity-20 rounded-full"></div>
+                                        <h1 className="relative text-7xl md:text-8xl font-black text-indigo-900 tracking-tighter leading-none drop-shadow-sm transform scale-105 transition-transform duration-1000">
+                                            {current.content.highlight}
+                                        </h1>
+                                    </div>
+                                    <div className="bg-white/90 backdrop-blur-sm border-2 border-indigo-100 p-8 rounded-3xl inline-block shadow-2xl animate-pop delay-200">
+                                        <p className="text-2xl font-bold text-slate-800">{current.content.question}</p>
+                                        <div className="flex justify-center gap-4 mt-4 text-4xl opacity-50">
+                                            <span>🥂</span><span>😲</span><span>❤️</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* QUOTE CONFRONTATION (Full Text) */}
+                            {current.type === 'quote-confrontation' && (
+                                <div className="flex flex-col items-center justify-center">
+                                    <div className="relative bg-white p-16 rounded-[2rem] shadow-2xl shadow-indigo-100 max-w-5xl border border-slate-100">
+                                        <div className="absolute -top-10 -left-10 text-indigo-100">
+                                            <Icons.Quote size={120} className="transform -scale-x-100" />
+                                        </div>
+                                        
+                                        <div className="relative z-10 text-center">
+                                            <p className="text-4xl md:text-6xl font-serif text-slate-800 italic leading-snug animate-enter">
+                                                {current.content.text}
+                                            </p>
+                                            {/* Subtile Dekoration */}
+                                            <div className="mt-12 flex justify-center gap-2">
+                                                 <span className="w-3 h-3 bg-slate-200 rounded-full"></span>
+                                                 <span className="w-3 h-3 bg-slate-200 rounded-full"></span>
+                                                 <span className="w-3 h-3 bg-slate-200 rounded-full"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* READING */}
+                            {current.type === 'reading' && (
+                                <div className="flex flex-col items-center w-full">
+                                    <Timer duration={current.timer} />
+                                    
+                                    <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-100 w-full max-w-4xl flex flex-col md:flex-row">
+                                        <div className="bg-indigo-600 p-10 flex flex-col justify-center items-center text-white min-w-[200px]">
+                                            <Icons.BookOpen size={64} className="mb-4 opacity-90" />
+                                            <span className="font-bold tracking-widest uppercase opacity-80">Einzelarbeit</span>
+                                        </div>
+                                        <div className="p-10 flex-1 flex flex-col justify-center">
+                                            <h3 className="text-indigo-600 font-bold uppercase tracking-wide mb-2 text-sm">Aufgabe</h3>
+                                            <h2 className="text-4xl font-black text-slate-900 mb-4">{current.focus.title}</h2>
+                                            <p className="text-xl text-slate-600 mb-8 leading-relaxed whitespace-pre-line">{current.focus.task}</p>
+                                            
+                                            <div className="flex flex-wrap gap-3">
+                                                {current.focus.hints.map((hint, i) => (
+                                                    <span key={i} className="px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-medium border border-slate-200 text-sm flex items-center gap-2">
+                                                        <Icons.Pencil size={14} /> {hint}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* PAIR WORK */}
+                            {current.type === 'pair-work' && (
+                                <div className="flex flex-col items-center w-full h-full max-h-[85vh] relative">
+                                    <div className="mb-2">
+                                        <Timer duration={current.timer} />
+                                    </div>
+                                    
+                                    <div className="w-full max-w-5xl bg-white rounded-[2rem] shadow-xl border border-slate-200 p-8 relative overflow-hidden flex flex-col h-full">
+                                        
+                                        {/* Header - Steps integrated directly */}
+                                        <div className="flex flex-col items-center mb-8 text-center">
+                                            <h3 className="text-3xl font-black text-slate-800 mb-2">{current.common}</h3>
+                                            <div className="flex gap-4 text-sm font-medium text-slate-500 bg-slate-50 px-4 py-2 rounded-full border border-slate-100">
+                                                <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs">1</span> {current.steps[0]}</span>
+                                                <span className="text-slate-300">→</span>
+                                                <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs">2</span> {current.steps[1]}</span>
+                                                <span className="text-slate-300">→</span>
+                                                <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs">3</span> {current.steps[2]}</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Options Grid */}
+                                        <div className="grid grid-cols-2 gap-6 flex-1 min-h-0">
+                                            {current.tasks.map((task, i) => (
+                                                <div key={i} className={`
+                                                    rounded-2xl p-6 border-2 transition-all hover:shadow-md flex flex-col
+                                                    ${task.color === 'indigo' ? 'bg-indigo-50/50 border-indigo-100 hover:border-indigo-200' : 'bg-emerald-50/50 border-emerald-100 hover:border-emerald-200'}
+                                                `}>
+                                                    <div className="flex items-center gap-3 mb-4">
+                                                        <div className={`p-2 rounded-lg ${task.color === 'indigo' ? 'bg-indigo-100 text-indigo-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                                                            {task.color === 'indigo' ? <Icons.Message size={24} /> : <Icons.Users size={24} />}
+                                                        </div>
+                                                        <h4 className={`text-xl font-bold ${task.color === 'indigo' ? 'text-indigo-900' : 'text-emerald-900'}`}>
+                                                            {task.role}
+                                                        </h4>
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <p className="font-bold text-slate-700 mb-2">{task.focus}</p>
+                                                        <p className="text-slate-600 leading-relaxed">{task.detail}</p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        
+                                        {/* Sprinter Aufgabe (Permanent visible) */}
+                                        <div className="mt-6 pt-4 border-t border-slate-100">
+                                            <div className="w-full bg-white border-2 border-dashed border-indigo-200 rounded-xl p-4 flex items-center gap-4">
+                                                <div className="bg-indigo-50 p-3 rounded-full text-indigo-500 shrink-0">
+                                                    <Icons.Star size={24} />
+                                                </div>
+                                                <div>
+                                                    <h5 className="font-bold text-indigo-600 text-sm uppercase tracking-wider mb-1">Für schnelle Paare</h5>
+                                                    <p className="text-slate-700 font-medium">Stellt eine Vermutung auf: Warum lacht Rita am Ende »lauter als die anderen« (Z. 62)? Was geht in diesem Moment in ihr vor?</p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* BOARD (Sicherung) */}
+                            {current.type === 'board' && (
+                                <div 
+                                    onClick={() => setBoardStep(s => Math.min(s + 1, 5))}
+                                    className="relative w-full aspect-[16/9] bg-white rounded-xl shadow-inner border border-slate-200 p-10 cursor-pointer select-none overflow-hidden"
+                                >
+                                    <div className="absolute top-0 left-0 w-full text-center py-6">
+                                        <h2 className="text-3xl font-black text-slate-800 uppercase tracking-widest opacity-20">Kommunikation im Wandel</h2>
+                                    </div>
+
+                                    {/* Grid Layout Optimiert - mehr Platz */}
+                                    <div className="board-grid">
+                                        
+                                        {/* Headers */}
+                                        <div className="col-start-1 row-start-1 text-center border-b-2 border-slate-100 pb-2">
+                                            <span className="text-slate-400 font-bold uppercase tracking-widest text-lg">Vor der Nachricht</span>
+                                        </div>
+                                        <div className="col-start-3 row-start-1 text-center border-b-2 border-slate-100 pb-2">
+                                            <span className="text-slate-400 font-bold uppercase tracking-widest text-lg">Nach der Nachricht</span>
+                                        </div>
+
+                                        {/* Vertical Timeline Line */}
+                                        <div className="col-start-2 row-start-1 row-end-4 h-full relative flex justify-center">
+                                            <div className="timeline-line"></div>
+                                        </div>
+
+                                        {/* Content Cards */}
+                                        {current.steps.map((step, i) => {
+                                            const isVisible = i < boardStep;
+                                            return (
+                                                <div key={i} className={`
+                                                    transition-all duration-700 transform flex flex-col justify-center items-center text-center rounded-2xl
+                                                    ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}
+                                                    ${step.pos === 'center' 
+                                                        ? 'col-start-2 row-start-1 row-end-4 z-20 flex flex-col justify-center items-center' 
+                                                        : 'bg-slate-50 border border-slate-200 text-slate-700 shadow-sm p-6 h-full'}
+                                                    ${step.pos === 'left-top' ? 'col-start-1 row-start-2' : ''}
+                                                    ${step.pos === 'left-bottom' ? 'col-start-1 row-start-3' : ''}
+                                                    ${step.pos === 'right-top' ? 'col-start-3 row-start-2' : ''}
+                                                    ${step.pos === 'right-bottom' ? 'col-start-3 row-start-3' : ''}
+                                                `}>
+                                                    {step.pos === 'center' ? (
+                                                        /* Subtile Wendepunkt Darstellung */
+                                                        <div className="bg-white border border-indigo-200 text-indigo-900 px-4 py-2 rounded-lg shadow-md flex flex-col items-center">
+                                                            <span className="text-xs font-bold uppercase text-indigo-400 tracking-wider">Wendepunkt</span>
+                                                            <span className="font-bold whitespace-nowrap text-lg">{step.content}</span>
+                                                            {step.note && <span className="text-sm font-medium text-slate-500 mt-1 italic">{step.note}</span>}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <div className="text-xs font-bold uppercase tracking-wider mb-2 text-slate-400">
+                                                                {step.label}
+                                                            </div>
+                                                            <div className="font-bold whitespace-pre-line leading-relaxed text-lg">
+                                                                {step.content}
+                                                            </div>
+                                                            {step.note && <div className="mt-3 text-sm font-semibold text-indigo-500 bg-indigo-50 px-2 py-1 rounded">{step.note}</div>}
+                                                        </>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+
+                                        {/* Dynamic Lines (Subtiler) */}
+                                        <svg className="absolute inset-0 w-full h-full pointer-events-none -z-10 text-slate-200" strokeWidth="2" stroke="currentColor">
+                                            {/* Pfeile statt Linien? */}
+                                            {boardStep > 1 && <line x1="25%" y1="50%" x2="45%" y2="50%" className="animate-pop" />}
+                                            {boardStep > 2 && <line x1="25%" y1="80%" x2="45%" y2="50%" className="animate-pop" />}
+                                            {boardStep > 3 && <line x1="55%" y1="50%" x2="75%" y2="50%" className="animate-pop" />}
+                                            {boardStep > 4 && <line x1="55%" y1="50%" x2="75%" y2="80%" className="animate-pop" />}
+                                        </svg>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* TRANSFER (New Design) */}
+                            {current.type === 'transfer' && (
+                                <div className="text-center space-y-12 max-w-5xl">
+                                    <h2 className="text-4xl font-black text-slate-800 mb-10">{current.mainTitle}</h2>
+                                    
+                                    <div className="mb-12">
+                                        <div className="relative bg-white p-12 rounded-[2rem] shadow-xl border-t-8 border-indigo-400 transform transition-transform hover:-translate-y-1">
+                                            <div className="absolute -top-8 left-1/2 -translate-x-1/2 p-4 rounded-full bg-white shadow-lg text-indigo-500">
+                                                <Icons.Quote size={40} />
+                                            </div>
+                                            <div className="mt-4">
+                                                <p className="text-3xl font-serif italic text-slate-700 leading-relaxed mb-4">{current.quote.text}</p>
+                                                <p className="text-slate-400 font-bold uppercase tracking-widest text-sm">{current.quote.sub}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Reveal Area */}
+                                    <div 
+                                        onClick={() => setShowTransfer(true)} 
+                                        className={`transition-all duration-1000 cursor-pointer ${showTransfer ? 'blur-0 opacity-100' : 'blur-md opacity-60 hover:opacity-80'}`}
+                                    >
+                                        <div className="bg-indigo-900 text-white px-12 py-8 rounded-3xl shadow-2xl inline-block max-w-4xl">
+                                            <div className="flex items-center gap-4 mb-4 justify-center opacity-50 uppercase tracking-widest text-sm font-bold">
+                                                <Icons.Star size={16} /> Deine Meinung zählt <Icons.Star size={16} />
+                                            </div>
+                                            <p className="text-2xl font-bold leading-relaxed">
+                                                {current.finalQuestion}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* OUTRO (New Phase) */}
+                            {current.type === 'outro' && (
+                                <div className="flex flex-col items-center justify-center h-full animate-enter">
+                                    <div className="bg-white p-20 rounded-[3rem] shadow-xl border border-slate-100 text-center relative overflow-hidden max-w-4xl">
+                                        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-indigo-500 to-emerald-500"></div>
+                                        <h1 className="text-5xl md:text-6xl font-black text-slate-800 tracking-tight mb-6">
+                                            Vielen Dank
+                                        </h1>
+                                        <p className="text-3xl font-serif italic text-slate-500">
+                                            für eure Mitarbeit!
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                        </div>
+                    </main>
+
+                    {/* Navigation Bar */}
+                    <div className="fixed bottom-0 left-0 w-full p-6 flex justify-between items-center pointer-events-none z-50">
+                        <div className="pointer-events-auto">
+                            <button 
+                                onClick={prev} 
+                                disabled={phaseIdx === 0}
+                                className={`p-4 rounded-full shadow-lg transition-all duration-300 flex items-center gap-2 group
+                                    ${phaseIdx === 0 ? 'bg-slate-100 text-slate-300 cursor-not-allowed scale-90 opacity-0' : 'bg-white text-slate-600 hover:text-indigo-600 hover:scale-105 opacity-100'}
+                                `}
+                            >
+                                <Icons.ChevronLeft size={24} />
+                                <span className="pr-2 font-medium hidden md:inline">Zurück</span>
+                            </button>
+                        </div>
+                        
+                        <div className="pointer-events-auto">
+                            <button 
+                                onClick={next} 
+                                disabled={phaseIdx === phases.length - 1}
+                                className={`px-6 py-4 rounded-full shadow-lg transition-all duration-300 flex items-center gap-2 font-bold tracking-wide
+                                    ${phaseIdx === phases.length - 1 
+                                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed' 
+                                        : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-indigo-500/40 hover:-translate-y-1'}
+                                `}
+                            >
+                                <span className="pl-2">{phaseIdx === phases.length - 1 ? 'Ende' : 'Weiter'}</span>
+                                <Icons.ChevronRight size={24} />
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
